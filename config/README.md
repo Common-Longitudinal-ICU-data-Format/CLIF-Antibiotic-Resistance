@@ -13,6 +13,10 @@
      The ICU cohort builder writes its local outputs under the `intermediate_phi` subfolder.
    - `icu_gap_minutes` — optional max gap for joining consecutive ICU ADT segments, in minutes.
      Defaults to 0. See the [cohort rules](../code/README.md#build-the-icu-cohort).
+   - `additional_antibiotic_categories` and `additional_antibiotic_names` — optional lists of
+     site-reviewed `med_category` and exact raw `med_name` values, respectively. The event linker
+     matches them case-insensitively after trimming whitespace. These lists extend the
+     [bundled CLIF antibacterial categories](antibiotic_med_categories.json).
 
 This file uses the **clifpy config schema**, so the Python templates can read it directly with
 `ClifOrchestrator(config_path="config/config.json")`, and the R templates read the same fields via

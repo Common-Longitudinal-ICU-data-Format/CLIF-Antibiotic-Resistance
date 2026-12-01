@@ -44,6 +44,50 @@ The hospitalization counts summarize the full admission and are intended for coh
 quality checks. Any later predictor based on ADT movement must use events available by the agreed
 scoring time.
 
+### Link ICU stays to culture and antibiotic events
+
+Use the site configuration and pass the directory printed by step 01 for the same CLIF extract.
+
+```sh
+python code/02_link_icu_events.py --cohort-dir /path/to/icu_cohort_run
+```
+
+Step 02 reads `clif_microbiology_culture` and `clif_medication_admin_intermittent`, plus
+`clif_medication_admin_continuous` when available. The bundled demo has no microbiology table.
+The script links every row in the culture table and every mapped antibacterial MAR row to
+each ICU stay in the same `hospitalization_id`. It keeps the full hospitalization timeline,
+including rows before entry and after exit, with no timing window. A row can link to multiple ICU
+stays. Each link retains the source fields and a one-based `source_row_number` within that
+extract and table. The linked culture rows can include companion records such as Gram stains.
+`organism_id` remains available for a later susceptibility join.
+
+Culture timing uses `collect_dttm` and medication timing uses `admin_dttm`. Each link has the parsed
+UTC `event_dttm`, signed `hours_from_icu_entry`, and `icu_phase`. A known stay runs from ICU entry
+up to, and excluding, ICU exit. When exit time is missing, events after entry receive
+`icu_exit_unknown`. Missing or invalid event times retain their links with `event_time_unknown`.
+Culture order and result times are retained as supplied. Use scoring-time availability to decide
+which results can enter a later model.
+
+The [bundled medication mapping](../config/antibiotic_med_categories.json) selects CLIF
+antibacterials from the sepsis qualifying medication group. Sites can add locally reviewed drug
+categories or exact raw medication names through the [config](../config/README.md). MAR records are
+retained with `administration_status` of `administered`, `not_administered`, or `unknown`, using
+the CLIF action group with a fallback to the source-specific action category. This preserves
+not-given doses and infusion stops for later review. Continuous records reflect charted MAR actions.
+
+Outputs are written under `<output_directory>/intermediate_phi/icu_event_links_<run>/`.
+
+| File | Contents |
+| --- | --- |
+| `icu_culture_links.parquet` | One row per ICU stay and linked source microbiology row. |
+| `icu_antibiotic_intermittent_mar_links.parquet` | One row per ICU stay and linked intermittent antibiotic MAR row. |
+| `icu_antibiotic_continuous_mar_links.parquet` | Continuous antibiotic MAR links when the continuous source is available. |
+| `icu_stay_event_counts.parquet` | Counts of culture rows, antibiotic MAR rows, and MAR rows marked administered. Includes stays with zero linked events. |
+| `run_info.json` | Cohort run, medication vocabulary source, and source coverage and linkage counts. |
+
+For hospitalization-level event counts, count distinct source rows per table. Stay-link counts
+can include the same event for multiple stays.
+
 ### Template examples
 
 This is where your project's scripts live. The repository ships starter scripts under

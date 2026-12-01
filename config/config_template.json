@@ -4,5 +4,7 @@
     "filetype": "parquet",
     "timezone": "US/Eastern",
     "output_directory": "./output",
-    "icu_gap_minutes": 0
+    "icu_gap_minutes": 0,
+    "additional_antibiotic_categories": [],
+    "additional_antibiotic_names": []
 }

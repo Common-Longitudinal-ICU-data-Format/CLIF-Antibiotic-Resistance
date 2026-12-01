@@ -2,44 +2,29 @@
 
 import argparse
 import json
-from datetime import datetime, timezone
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 import pandas as pd
 
+from clif_io import (
+    ENCOUNTER,
+    LOCATION_FIELDS,
+    PROJECT_ROOT,
+    STAY_KEY,
+    normalize_id,
+    read_table,
+    utc_timestamps,
+    write_output_bundle,
+)
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-ENCOUNTER = "hospitalization_id"
-STAY_KEY = [ENCOUNTER, "icu_stay_number"]
-LOCATION_FIELDS = ["hospital_id", "location_category", "location_name"]
 HOSPITALIZATION_FIELDS = [ENCOUNTER, "patient_id", "admission_dttm", "discharge_dttm"]
-
-
-def read_table(directory, name, filetype):
-    path = directory / f"clif_{name}.{filetype}"
-    if filetype == "parquet":
-        return pd.read_parquet(path)
-    if filetype == "csv":
-        text_fields = [ENCOUNTER, "patient_id", "hospitalization_joined_id", *LOCATION_FIELDS]
-        return pd.read_csv(path, dtype=dict.fromkeys(text_fields, "string"), keep_default_na=False, na_values=[""])
-    raise ValueError("filetype must be parquet or csv.")
-
-
-def utc_timestamps(df, column, required=False):
-    raw = df[column]
-    parsed = pd.to_datetime(raw, format="mixed", utc=True, errors="coerce")
-    invalid = parsed.isna() if required else raw.notna() & parsed.isna()
-    if invalid.any():
-        raise ValueError(f"{column} has {invalid.sum()} missing or invalid timestamps.")
-    return parsed
 
 
 def build_cohort(adt, hospitalization, gap_tolerance):
     adt = adt.copy()
     hospitalization = hospitalization.copy()
     for frame in (adt, hospitalization):
-        frame[ENCOUNTER] = frame[ENCOUNTER].astype("string").str.strip().replace("", pd.NA)
+        frame[ENCOUNTER] = normalize_id(frame[ENCOUNTER])
 
     adt["location_category"] = adt["location_category"].astype("string").str.strip().str.lower()
     icu_rows = adt["location_category"].eq("icu").fillna(False)
@@ -130,16 +115,7 @@ def main():
     hospitalization = read_table(directory, "hospitalization", config["filetype"])
     outputs = build_cohort(adt, hospitalization, gap_tolerance)
     output_dir = PROJECT_ROOT / config["output_directory"] / "intermediate_phi"
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    run_time = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-    run_dir = output_dir / f"icu_cohort_{run_time}"
-    with TemporaryDirectory(dir=output_dir) as staging:
-        bundle = Path(staging) / "cohort"
-        bundle.mkdir()
-        for name, frame in outputs.items():
-            frame.to_parquet(bundle / f"{name}.parquet", index=False)
-        bundle.rename(run_dir)
+    run_dir = write_output_bundle(output_dir, "icu_cohort", outputs)
     print(f"Wrote {len(outputs['icu_stays'])} ICU stays across {len(outputs['hospitalizations'])} hospitalizations.")
     print(f"Local outputs: {run_dir}")
 
