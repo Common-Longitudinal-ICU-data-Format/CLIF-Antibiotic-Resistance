@@ -6,6 +6,8 @@ The table contains one row per workbook variable, in workbook order. Roles and m
 
 `T0` denotes the hospital-onset sepsis index, pending the NIH phenotype. The workbook's 12-month history is relative to the **index hospital admission**. Its symmetric therapy windows are relative to **T0**. Confirm calendar conventions and exact endpoints with NIH. In the tables below, **culture** and **AST** refer to `microbiology_culture` and `microbiology_susceptibility`. See the [draft protocol](protocol.md) for outcome and scoring rules.
 
+[Step 03](../code/README.md#link-the-mapped-nih-variables) implements the available CLIF source linkages and observed prior utilization. Model feature definitions, site mappings, and score-time availability remain subject to review.
+
 ## Identifiers, microbiology, and encounter context
 
 | Workbook row | NIH variable | Source definition and provisional role | Candidate CLIF mapping | Verification needed |

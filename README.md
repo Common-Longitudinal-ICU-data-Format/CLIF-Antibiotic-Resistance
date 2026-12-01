@@ -15,4 +15,6 @@ Start with CLIF 2.1 as the reference schema and record the version and vocabular
 
 The [cohort builder](code/README.md#build-the-icu-cohort) runs on `adt` and `hospitalization` and produces ICU stays, hospitalization summaries, and ADT timelines. It can run on the included [synthetic demo](clif_demo/README.md). The [event linker](code/README.md#link-icu-stays-to-culture-and-antibiotic-events) uses site culture and medication administration tables to link the full hospitalization's events to each ICU stay.
 
+The [NIH variable linker](code/README.md#link-the-mapped-nih-variables) adds demographics, hospital and ADT context, source rows for therapies and diagnoses, susceptibility results, and the observed 12-month history. These files support model feasibility review and feature development.
+
 The [configuration guide](config/README.md) describes local settings. The scoring workflow depends on the NIH model handoff. Keep patient-level records and predictions in the site's approved environment. See the [output guide](output/README.md) for reviewed aggregate submissions.

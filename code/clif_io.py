@@ -21,7 +21,8 @@ def read_table(directory, name, filetype):
     if filetype == "csv":
         text_fields = [
             ENCOUNTER, "patient_id", "hospitalization_joined_id", "organism_id",
-            "lab_loinc_code", "med_category", "med_name", *LOCATION_FIELDS,
+            "diagnosis_code", "lab_loinc_code", "lab_value", "sensitivity_name",
+            "med_category", "med_name", "med_order_id", *LOCATION_FIELDS,
         ]
         return pd.read_csv(path, dtype=dict.fromkeys(text_fields, "string"), keep_default_na=False, na_values=[""])
     raise ValueError("filetype must be parquet or csv.")

@@ -30,6 +30,7 @@ Run the NIH antibiotic resistance model version that participating sites can sup
 - For the selected version, obtain the scoring artifact and fitted preprocessing, input schema, units, category levels, missing-value rules, runtime requirements, and output interpretation. Request a small synthetic example with expected predictions to verify scoring.
 - Use the locked scorer and document site mappings, unit conversions, and enabled missing-input settings. If changing the model's predictors or fitted preprocessing requires redevelopment or recalibration, define that work separately and evaluate the updated version on held-out data.
 - Verify that each predictor was available by the agreed scoring time. Audit AST finalization, encounter-wide diagnoses, same-day measures, post-index therapy, and discharge data. Use historical features only when the chosen version requires them and the site's coverage and timing support their definitions. Distinguish incomplete history from an observed absence of prior exposures or results.
+- Use the [NIH variable linkage outputs](../code/README.md#link-the-mapped-nih-variables) to inspect the source fields, raw therapy and microbiology records, and 12-month observed history. Apply the selected scoring window and model-specific derivations after those definitions are confirmed.
 
 ## Analysis plan
 

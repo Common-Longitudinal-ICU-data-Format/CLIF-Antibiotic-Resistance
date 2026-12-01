@@ -88,6 +88,39 @@ Outputs are written under `<output_directory>/intermediate_phi/icu_event_links_<
 For hospitalization-level event counts, count distinct source rows per table. Stay-link counts
 can include the same event for multiple stays.
 
+### Link the mapped NIH variables
+
+Use the output directories printed by steps 01 and 02 and the same CLIF extract.
+
+```sh
+python code/03_link_nih_variables.py --cohort-dir /path/to/icu_cohort_run --event-dir /path/to/icu_event_links_run
+```
+
+Outputs are site-local Parquet files under `<output_directory>/intermediate_phi/icu_nih_variables_<run>/`.
+`run_info.json` records source availability, the input runs, AST linkage quality, and row counts.
+
+| Output | Grain and contents |
+| --- | --- |
+| `icu_nih_context.parquet` | One row per ICU stay. Age at hospital admission, race, ethnicity, recorded sex, admission type, hospital admission and discharge times, discharge disposition, hospital length of stay, and ADT locations at hospital admission and ICU entry. Location fields are populated when the recorded location is unambiguous. |
+| `icu_*_links.parquet` | Separate stay-linked tables for respiratory support, CRRT, ECMO/MCS, vasoactive MAR actions, selected labs (lactate, creatinine, total bilirubin, platelet count), and hospital diagnosis codes. Timestamped rows use the same timing columns as step 02. Diagnosis rows retain source coding and present-on-admission fields. |
+| `culture_ast_links.parquet` | Antimicrobial, raw susceptibility interpretation, and original sensitivity/MIC text as captured, for current or historical cultures with an unambiguous `organism_id`. Join `culture_source_row_number` to `source_row_number` in the step 02 culture file or step 03 prior culture file. Each culture can have multiple test rows. |
+| `prior_hospitalizations.parquet` | Candidate prior stays per index `hospitalization_id`, with `prior_hospitalization_id`, prior admission and discharge, hospital length of stay, and observed ICU duration. |
+| `prior_adt.parquet`, `prior_hospital_diagnosis.parquet` | Source rows for candidate prior hospitalizations, keyed by `prior_hospitalization_id`. |
+| `prior_culture_links.parquet`, `prior_medication_admin_*_antibiotic_links.parquet` | Prior culture collections and mapped antibiotic MAR actions per index hospitalization. Includes events linked directly by patient when a source patient ID is available. |
+
+The history window starts 12 calendar months before the index **hospital** admission, inclusive, and
+ends at admission, exclusive. Prior utilization includes completed hospitalizations that started
+in the window. Prior ICU duration sums the union of recorded ICU intervals and remains missing
+when the prior ADT is absent or an ICU interval lacks valid start and end times. History files show
+observed records. An empty history can reflect incomplete capture.
+
+Admission type and ADT location retain their CLIF meanings. Site-specific admission source,
+department ID, and nursing-facility residence need verified local mappings. Therapy rows and
+candidate labs are ready for a later prediction window. NIH definitions are still needed for
+sepsis onset and shock, Elixhauser, eSOFA, and the exact resistance-history flags. Hospital
+discharge fields and encounter-level billing diagnoses are retrospective context. Before modeling,
+apply the selected score time and validate when predictors and results were available.
+
 ### Template examples
 
 This is where your project's scripts live. The repository ships starter scripts under
