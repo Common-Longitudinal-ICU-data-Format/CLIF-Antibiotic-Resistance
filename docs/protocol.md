@@ -1,10 +1,10 @@
 # NIH antibiotic resistance model evaluation in CLIF
 
-**Draft 0.3 for NIH and CLIF review.** CLIF 2.1 is the reference schema. The base cohort is all ICU stays. The pilot will establish the model version, prediction time, and resistance outcome for the primary evaluation.
+**Draft 0.4 for NIH and CLIF review.** CLIF 2.1 is the reference schema. The base cohort is all inpatient hospitalizations. The pilot will establish the model version, prediction time, and resistance outcome for the primary evaluation.
 
 ## Objective and design
 
-Run the NIH antibiotic resistance model version that participating sites can support with their available CLIF data. Use the pilot to identify feasible inputs and outcomes, then estimate score coverage and performance in independent CLIF data where feasible. Review how the ICU population and scoring setting differ from those in the NIH development study. [External validation methods](https://www.bmj.com/content/384/bmj-2023-074820)
+Run the NIH antibiotic resistance model version that participating sites can support with their available CLIF data. Use the pilot to identify feasible inputs and outcomes, then estimate score coverage and performance in independent CLIF data where feasible. Review how the inpatient population and scoring setting compare with those in the NIH development study. [External validation methods](https://www.bmj.com/content/384/bmj-2023-074820)
 
 ## Model selection
 
@@ -14,14 +14,14 @@ Run the NIH antibiotic resistance model version that participating sites can sup
 
 ## Population, index, and prediction time
 
-- Include every ICU stay represented in CLIF ADT, with no minimum ICU duration and no restriction based on sepsis timing, culture collection, or antibiotic receipt. Retain repeat ICU entries within the same hospitalization and repeat hospitalizations for the same patient. Keep the full pre- and post-ICU ADT timeline and summarize ICU stays and location changes by `hospitalization_id`. See the [cohort implementation](../code/README.md#build-the-icu-cohort) for adjustable stay segmentation rules.
-- Use the ICU entry timestamp as the cohort anchor. Link culture records by collection time and antibiotic MAR records by administration timestamp to each ICU stay in the same hospitalization. Retain events throughout the admission, including before ICU entry. Confirm the model's prediction time, scoring unit, follow-up, and scoring eligibility with NIH before defining predictor and outcome windows. See the [event linkage workflow](../code/README.md#link-icu-stays-to-culture-and-antibiotic-events).
+- Include each inpatient encounter represented in CLIF `hospitalization`. Eligibility is independent of level of care, age, sepsis status, culture collection, and antibiotic receipt. Keep repeat hospitalizations as separate encounters. Retain the full available ADT timeline, location movement, and repeat ICU stays for subgroup analyses. Report when an inpatient encounter has no ADT records. See the [cohort implementation](../code/README.md#build-the-inpatient-cohort).
+- Use hospital admission to orient each encounter's timeline. Link culture records by collection time and antibiotic MAR records by administration time to the hospitalization. Compute timing relative to ICU entry for the ICU subgroup. Confirm the model's prediction time, scoring unit, follow-up, and scoring eligibility with NIH before defining predictor and outcome windows. See the [event linkage workflow](../code/README.md#link-inpatient-and-icu-events).
 - Choose study periods based on source coverage. Ask NIH which sites and dates contributed development data and assess overlap before describing the evaluation as external. Document any differences in the CLIF population from the development population.
 - Report counts for eligible observations, observations with an evaluable outcome, those the model can score, and the intersection used for performance analysis. Include reasons for exclusions, missing outcomes, and unsuccessful scoring. Verify that the final row key matches the model's prediction unit.
 
 ## Outcome ascertainment
 
-- Start feasibility with meropenem susceptibility among eligible gram-negative isolates, as suggested by NIH. Confirm the selected model output, eligible organisms and specimens, collection window, handling of intermediate and untested results, and whether reported interpretations or MIC values define the label. Keep the base ICU cohort denominator and report the subset with evaluable outcomes.
+- Start feasibility with meropenem susceptibility among eligible gram-negative isolates, as suggested by NIH. Confirm the selected model output, eligible organisms and specimens, collection window, handling of intermediate and untested results, and whether reported interpretations or MIC values define the label. Keep the base inpatient cohort denominator and report the subset with evaluable outcomes.
 - Join culture and antimicrobial susceptibility testing (AST) on `organism_id` within each site's namespace and verify join cardinality against local microbiology source data. Maintain specimen, isolate, and test identity where available. Confirm rules for contaminants, polymicrobial specimens, repeat specimens, multiple isolates, preliminary versus final AST, revisions, and discrepant tests.
 - Preserve original AST interpretations where available and map them through a versioned site mapping. CLIF's standardized susceptibility categories can be too coarse to reconstruct resistant and intermediate separately. Keep uncultured, culture negative, no isolate, antibiotic untested, indeterminate, and interpretable AST states distinguishable in QC. Apply the agreed eligibility and label rules to those states. [CLIF 2.1 microbiology schema](https://clif-icu.com/data-dictionary/data-dictionary-2.1.0)
 
@@ -44,7 +44,7 @@ Run the NIH antibiotic resistance model version that participating sites can sup
 | Milestone | Evidence required |
 | --- | --- |
 | NIH handoff | Available model versions, supported input sets and missing-value behavior, intended scoring settings, outcome definitions, development sites and dates, and scorer artifacts when available. |
-| First-site feasibility | Build the all-ICU cohort and audit repeat stays and ADT movement. Inventory candidate features and timing, microbiology linkage and label coverage, and history coverage where relevant. Report anticipated score coverage by candidate version and identify viable endpoints in the ICU cohort. |
+| First-site feasibility | Build the inpatient cohort and audit ADT coverage, repeat stays, and location movement. Inventory candidate features and timing, microbiology linkage and label coverage, and history coverage where relevant. Report anticipated score coverage by candidate version and care setting. |
 | Scoring readiness | Agree with NIH on the runnable model version and CLIF study definition. Review mappings, verify the scoring implementation against reference cases when available, and lock the protocol and configuration before the primary evaluation. |
 | Second-site run | Run the selected workflow at another site and review differences in input availability, outcome coverage, and score coverage before wider distribution. |
 

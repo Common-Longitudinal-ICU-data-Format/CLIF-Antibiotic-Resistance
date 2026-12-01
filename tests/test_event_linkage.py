@@ -18,6 +18,12 @@ class EventLinkageTest(unittest.TestCase):
         self.root = Path(temporary.name)
         self.cohort_dir = self.root / "cohort"
         self.cohort_dir.mkdir()
+        (self.cohort_dir / "run_info.json").write_text(json.dumps({"population": "all_inpatients"}))
+        pd.DataFrame({
+            "hospitalization_id": ["001", "002", "003"],
+            "admission_dttm": pd.Timestamp("2026-01-01T06:00Z"),
+            "discharge_dttm": pd.Timestamp("2026-01-04T06:00Z"),
+        }).to_parquet(self.cohort_dir / "hospitalizations.parquet", index=False)
         self.config_path = self.root / "config.json"
         self.config_path.write_text(json.dumps({
             "data_directory": str(self.root),
@@ -45,7 +51,7 @@ class EventLinkageTest(unittest.TestCase):
             text=True,
         )
         self.assertEqual(completed.returncode, 0, completed.stderr)
-        result, = (self.root / "intermediate_phi").glob("icu_event_links_*")
+        result, = (self.root / "intermediate_phi").glob("inpatient_event_links_*")
         return result
 
     def test_repeat_stays_receive_the_full_hospitalization_event_history(self):
@@ -68,12 +74,20 @@ class EventLinkageTest(unittest.TestCase):
             ("001", "2026-01-01T10:00Z", "acyclovir", None, "given"),
             ("001", "2026-01-01T11:00Z", "fluconazole", None, "given"),
             ("001", None, None, " local antibacterial product ", None),
+            ("003", "2026-01-01T07:00Z", "cefepime", None, "given"),
         ])
         self.write_table("medication_admin_continuous", medication_columns, [
             ("001", "2026-01-01T06:00Z", "piperacillin_tazobactam", None, "start"),
             ("001", "2026-01-01T10:00Z", "piperacillin_tazobactam", None, "stop"),
         ])
         result = self.run_linker()
+
+        inpatient_cultures = pd.read_parquet(result / "inpatient_culture_events.parquet")
+        self.assertEqual(inpatient_cultures["hospitalization_id"].tolist(), ["001"] * 6 + ["003"])
+        self.assertEqual(inpatient_cultures.iloc[-1]["hours_from_hospital_admission"], 1)
+        inpatient_counts = pd.read_parquet(result / "inpatient_event_counts.parquet")
+        self.assertEqual(inpatient_counts["n_culture_rows"].tolist(), [6, 0, 1])
+        self.assertEqual(inpatient_counts["n_documented_antibiotic_administrations"].tolist(), [3, 0, 1])
 
         cultures = pd.read_parquet(result / "icu_culture_links.parquet")
         self.assertEqual(len(cultures), 12)

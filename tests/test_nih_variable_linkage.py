@@ -28,6 +28,7 @@ class NihVariableLinkageTest(unittest.TestCase):
             ("001", "09", "2026-01-01T06:00Z", "2026-01-04T06:00Z", 65),
             ("002", "09", "2025-06-01T00:00Z", "2025-06-04T00:00Z", 64),
             ("003", "08", "2025-06-01T00:00Z", "2025-06-04T00:00Z", 65),
+            ("004", "08", "2026-01-03T00:00Z", "2026-01-04T00:00Z", 66),
         ])
         write("patient", "patient_id race_category ethnicity_category sex_category", [
             ("09", "Unknown", "Unknown", "Female"),
@@ -49,12 +50,14 @@ class NihVariableLinkageTest(unittest.TestCase):
             ("003", "08", "2025-06-01T08:00Z", "0002"),
             ("001", "09", "2026-01-01T05:00Z", None),
             (None, "09", "2024-12-31T09:00Z", "0005"),
+            ("004", "08", "2026-01-03T05:00Z", "0006"),
         ])
         write("microbiology_susceptibility", "organism_id antimicrobial_category susceptibility_name sensitivity_name", [
             ("0001", "meropenem", "Intermediate", "<=2"),
             ("0001", "cefepime", "Resistant", ">16"),
             ("0002", "meropenem", "Susceptible", "1"),
             ("0003", "meropenem", "Susceptible", "1"),
+            ("0006", "meropenem", "Intermediate", "<=4"),
         ])
         write("medication_admin_intermittent", "hospitalization_id admin_dttm med_category mar_action_category", [
             ("002", "2025-06-02T12:00Z", "cefepime", "given"),
@@ -62,6 +65,7 @@ class NihVariableLinkageTest(unittest.TestCase):
         ])
         write("respiratory_support", "hospitalization_id recorded_dttm device_category", [
             ("001", "2026-01-01T09:00Z", "IMV"),
+            ("004", "2026-01-03T07:00Z", "nippv"),
         ])
         write("labs", "hospitalization_id lab_collect_dttm lab_result_dttm lab_category", [
             ("001", "2026-01-01T07:00Z", "2026-01-01T09:00Z", "lactate"),
@@ -81,32 +85,43 @@ class NihVariableLinkageTest(unittest.TestCase):
             result, = (root / "intermediate_phi").glob(f"{prefix}_*")
             return str(result)
 
-        cohort = run("01_cohort_identification.py", "icu_cohort")
-        events = run("02_link_icu_events.py", "icu_event_links", "--cohort-dir", cohort)
-        result = Path(run("03_link_nih_variables.py", "icu_nih_variables", "--cohort-dir", cohort, "--event-dir", events))
+        cohort = run("01_cohort_identification.py", "inpatient_cohort")
+        events = run("02_link_icu_events.py", "inpatient_event_links", "--cohort-dir", cohort)
+        result = Path(run(
+            "03_link_nih_variables.py", "inpatient_nih_variables", "--cohort-dir", cohort, "--event-dir", events
+        ))
 
+        inpatients = pd.read_parquet(result / "inpatient_nih_context.parquet").set_index("hospitalization_id")
+        self.assertEqual(inpatients["n_icu_stays"].to_dict(), {"001": 2, "002": 1, "003": 0, "004": 0})
+        self.assertTrue(inpatients.loc["003", "has_adt_record"])
+        self.assertFalse(inpatients.loc["004", "has_adt_record"])
+        self.assertEqual(inpatients.loc["003", "at_hospital_admission_location_name"], "Ward B")
+        self.assertEqual(inpatients.loc["004", "age_at_admission"], 66)
+        self.assertTrue(pd.isna(inpatients.loc["004", "at_hospital_admission_location_name"]))
         context = pd.read_parquet(result / "icu_nih_context.parquet").query("hospitalization_id == '001'")
         self.assertEqual(context["at_icu_entry_location_name"].tolist(), ["ICU A", "ICU B"])
         self.assertEqual(context["at_hospital_admission_hospital_id"].tolist(), ["01", "01"])
         self.assertEqual(context["age_at_admission"].tolist(), [65, 65])
         self.assertEqual(context["hospital_los_days"].tolist(), [3, 3])
         history = pd.read_parquet(result / "prior_hospitalizations.parquet")
-        self.assertEqual(history["prior_hospitalization_id"].tolist(), ["002"])
-        self.assertEqual(history["prior_observed_icu_los_days"].tolist(), [2])
+        self.assertEqual(history["prior_hospitalization_id"].tolist(), ["002", "003"])
+        self.assertEqual(history["prior_observed_icu_los_days"].tolist(), [2, 0])
         prior_cultures = pd.read_parquet(result / "prior_culture_links.parquet")
         self.assertEqual(prior_cultures.query("hospitalization_id == '001'")["organism_id"].tolist(), ["0003", "0004"])
         self.assertEqual(prior_cultures.query("hospitalization_id == '002'")["organism_id"].tolist(), ["0005"])
         antibiotics = pd.read_parquet(result / "prior_medication_admin_intermittent_antibiotic_links.parquet")
         self.assertEqual(antibiotics["med_category"].tolist(), ["cefepime"])
         ast = pd.read_parquet(result / "culture_ast_links.parquet")
-        self.assertEqual(ast["organism_id"].tolist(), ["0001", "0001", "0003"])
-        self.assertEqual(ast["sensitivity_name"].tolist(), ["<=2", ">16", "1"])
+        self.assertEqual(ast["organism_id"].tolist(), ["0001", "0001", "0003", "0006"])
+        self.assertEqual(ast["sensitivity_name"].tolist(), ["<=2", ">16", "1", "<=4"])
         labs = pd.read_parquet(result / "icu_labs_links.parquet")
         self.assertEqual(labs["lab_category"].tolist(), ["lactate", "lactate"])
         self.assertEqual(labs["icu_phase"].tolist(), ["before_icu", "before_icu"])
         self.assertEqual(labs["lab_result_dttm"].tolist(), ["2026-01-01T09:00Z"] * 2)
         respiratory = pd.read_parquet(result / "icu_respiratory_support_links.parquet")
         self.assertEqual(respiratory["icu_phase"].tolist(), ["during_icu", "before_icu"])
+        inpatient_respiratory = pd.read_parquet(result / "inpatient_respiratory_support_events.parquet")
+        self.assertEqual(inpatient_respiratory["hospitalization_id"].tolist(), ["001", "004"])
         vasoactive = pd.read_parquet(result / "icu_medication_admin_intermittent_vasoactive_links.parquet")
         self.assertEqual(vasoactive["administration_status"].tolist(), ["administered", "administered"])
         diagnoses = pd.read_parquet(result / "prior_hospital_diagnosis.parquet")

@@ -1,6 +1,6 @@
 ## Code directory
 
-### Build the ICU cohort
+### Build the inpatient cohort
 
 Install the cohort dependencies in your Python environment, then run the synthetic demo from the repo root.
 
@@ -11,7 +11,9 @@ python code/01_cohort_identification.py --config config/config_template.json
 
 For site data, copy `config/config_template.json` to `config/config.json`, set the local paths, and
 run `python code/01_cohort_identification.py`. The builder reads `clif_adt` and
-`clif_hospitalization` in the configured CSV or Parquet format. CLIF timestamps are UTC.
+`clif_hospitalization` in the configured CSV or Parquet format. Each distinct hospitalization
+is eligible, including admissions with no ICU stay and admissions with no ADT records.
+CLIF timestamps are UTC.
 Timezone-naive timestamps are interpreted as UTC. An unparseable timestamp, missing ADT start, or
 end before start in an eligible hospitalization is a data quality error.
 
@@ -25,44 +27,46 @@ end before start in an eligible hospitalization is a data quality error.
   The default is zero. If the preceding ICU segment has no end time, adjacent ICU rows are treated
   as continuous. A stay whose final ICU segment has no recorded end keeps a missing exit time.
 - `hospitalization_id` defines the hospitalization. An optional `hospitalization_joined_id` is
-  retained for linkage. A missing hospitalization record is flagged and the ICU stay remains in
-  the cohort.
+  retained for linkage. The run manifest counts ADT rows that do not match the inpatient roster.
 - The timeline keeps location intervals throughout the hospitalization after exact duplicates
   are removed. A detectable move is a change in a known hospital ID, location category, or
   location name from the immediately preceding segment. Counts omit the first segment. Conflicting
   overlaps and tied starts are flagged for review.
 
-Each run writes three site-local Parquet files under `<output_directory>/intermediate_phi/icu_cohort_<run>/`.
+Each run writes site-local files under `<output_directory>/intermediate_phi/inpatient_cohort_<run>/`.
 
 | File | Grain and contents |
 | --- | --- |
 | `icu_stays.parquet` | One row per `hospitalization_id` and `icu_stay_number`, with patient linkage, ICU entry and exit times, and number of ICU ADT segments. |
-| `hospitalizations.parquet` | One row per hospitalization with an ICU stay, with hospital admission and discharge times and counts of ICU stays, ADT segments, location changes, overlaps, and tied starts. |
-| `adt_timeline.parquet` | One row per ADT segment for each included hospitalization, with its sequence number, location changes, timing flags, and ICU stay number for ICU segments. |
+| `hospitalizations.parquet` | One row per inpatient hospitalization, with admission and discharge times and counts of observed ICU stays, ADT segments, location changes, overlaps, and tied starts. `has_adt_record` distinguishes admissions with ADT records from those with missing ADT coverage. |
+| `adt_timeline.parquet` | One row per matched ADT segment, with its sequence number, location changes, timing flags, and ICU stay number for ICU segments. |
+| `run_info.json` | Cohort population, hospitalization and ICU counts, and ADT linkage counts. |
 
 The hospitalization counts summarize the full admission and are intended for cohort description and
 quality checks. Any later predictor based on ADT movement must use events available by the agreed
 scoring time.
 
-### Link ICU stays to culture and antibiotic events
+### Link inpatient and ICU events
 
-Use the site configuration and pass the directory printed by step 01 for the same CLIF extract.
+Use the site configuration and pass the directory printed by the current inpatient step 01 for
+the same CLIF extract. Rerun steps 01 and 02 if you have an earlier ICU-only output bundle.
 
 ```sh
-python code/02_link_icu_events.py --cohort-dir /path/to/icu_cohort_run
+python code/02_link_icu_events.py --cohort-dir /path/to/inpatient_cohort_run
 ```
 
 Step 02 reads `clif_microbiology_culture` and `clif_medication_admin_intermittent`, plus
 `clif_medication_admin_continuous` when available. The bundled demo has no microbiology table.
-The script links every row in the culture table and every mapped antibacterial MAR row to
-each ICU stay in the same `hospitalization_id`. It keeps the full hospitalization timeline,
-including rows before entry and after exit, with no timing window. A row can link to multiple ICU
-stays. Each link retains the source fields and a one-based `source_row_number` within that
+The script links culture rows and mapped antibacterial MAR rows to their `hospitalization_id`.
+Each inpatient event appears once per source row. Events from hospitalizations with ICU care also
+link to each ICU stay in the same hospitalization, including events before ICU entry and after
+ICU exit. Each link retains the source fields and a one-based `source_row_number` within that
 extract and table. The linked culture rows can include companion records such as Gram stains.
-`organism_id` remains available for a later susceptibility join.
+`organism_id` remains available for a susceptibility join.
 
-Culture timing uses `collect_dttm` and medication timing uses `admin_dttm`. Each link has the parsed
-UTC `event_dttm`, signed `hours_from_icu_entry`, and `icu_phase`. A known stay runs from ICU entry
+Culture timing uses `collect_dttm` and medication timing uses `admin_dttm`. Inpatient event links
+include parsed UTC `event_dttm` and signed `hours_from_hospital_admission`. ICU links also include
+`hours_from_icu_entry` and `icu_phase`. A known stay runs from ICU entry
 up to, and excluding, ICU exit. When exit time is missing, events after entry receive
 `icu_exit_unknown`. Missing or invalid event times retain their links with `event_time_unknown`.
 Culture order and result times are retained as supplied. Use scoring-time availability to decide
@@ -75,35 +79,39 @@ retained with `administration_status` of `administered`, `not_administered`, or 
 the CLIF action group with a fallback to the source-specific action category. This preserves
 not-given doses and infusion stops for later review. Continuous records reflect charted MAR actions.
 
-Outputs are written under `<output_directory>/intermediate_phi/icu_event_links_<run>/`.
+Outputs are written under `<output_directory>/intermediate_phi/inpatient_event_links_<run>/`.
 
 | File | Contents |
 | --- | --- |
+| `inpatient_culture_events.parquet` | One row per culture source row linked to an inpatient hospitalization. |
+| `inpatient_antibiotic_*_mar_events.parquet` | Antibiotic MAR rows linked to inpatient hospitalizations, by administration table. |
+| `inpatient_event_counts.parquet` | Event counts per inpatient hospitalization, including those with zero linked events. |
 | `icu_culture_links.parquet` | One row per ICU stay and linked source microbiology row. |
 | `icu_antibiotic_intermittent_mar_links.parquet` | One row per ICU stay and linked intermittent antibiotic MAR row. |
 | `icu_antibiotic_continuous_mar_links.parquet` | Continuous antibiotic MAR links when the continuous source is available. |
 | `icu_stay_event_counts.parquet` | Counts of culture rows, antibiotic MAR rows, and MAR rows marked administered. Includes stays with zero linked events. |
 | `run_info.json` | Cohort run, medication vocabulary source, and source coverage and linkage counts. |
 
-For hospitalization-level event counts, count distinct source rows per table. Stay-link counts
-can include the same event for multiple stays.
+Use inpatient outputs for hospitalization-level analysis. Stay-link counts can include the same
+event for multiple ICU stays.
 
 ### Link the mapped NIH variables
 
 Use the output directories printed by steps 01 and 02 and the same CLIF extract.
 
 ```sh
-python code/03_link_nih_variables.py --cohort-dir /path/to/icu_cohort_run --event-dir /path/to/icu_event_links_run
+python code/03_link_nih_variables.py --cohort-dir /path/to/inpatient_cohort_run --event-dir /path/to/inpatient_event_links_run
 ```
 
-Outputs are site-local Parquet files under `<output_directory>/intermediate_phi/icu_nih_variables_<run>/`.
+Outputs are site-local Parquet files under `<output_directory>/intermediate_phi/inpatient_nih_variables_<run>/`.
 `run_info.json` records source availability, the input runs, AST linkage quality, and row counts.
 
 | Output | Grain and contents |
 | --- | --- |
-| `icu_nih_context.parquet` | One row per ICU stay. Age at hospital admission, race, ethnicity, recorded sex, admission type, hospital admission and discharge times, discharge disposition, hospital length of stay, and ADT locations at hospital admission and ICU entry. Location fields are populated when the recorded location is unambiguous. |
-| `icu_*_links.parquet` | Separate stay-linked tables for respiratory support, CRRT, ECMO/MCS, vasoactive MAR actions, selected labs (lactate, creatinine, total bilirubin, platelet count), and hospital diagnosis codes. Timestamped rows use the same timing columns as step 02. Diagnosis rows retain source coding and present-on-admission fields. |
-| `culture_ast_links.parquet` | Antimicrobial, raw susceptibility interpretation, and original sensitivity/MIC text as captured, for current or historical cultures with an unambiguous `organism_id`. Join `culture_source_row_number` to `source_row_number` in the step 02 culture file or step 03 prior culture file. Each culture can have multiple test rows. |
+| `inpatient_nih_context.parquet` | One row per inpatient hospitalization with demographics, admission and discharge context, hospital length of stay, admission location where unambiguous, and observed ADT and ICU counts. |
+| `icu_nih_context.parquet` | One row per ICU stay with inpatient context and location at ICU entry where unambiguous. |
+| `inpatient_*_events.parquet`, `icu_*_links.parquet` | Hospitalization-level and ICU-stay-level tables for respiratory support, CRRT, ECMO/MCS, vasoactive MAR actions, selected labs (lactate, creatinine, total bilirubin, platelet count), and hospital diagnoses. Timestamped rows use the same timing columns as step 02. Diagnosis rows retain source coding and present-on-admission fields. |
+| `culture_ast_links.parquet` | Antimicrobial, raw susceptibility interpretation, and original sensitivity/MIC text as captured, for current or historical cultures with an unambiguous `organism_id`. Join `culture_source_row_number` to `source_row_number` in the step 02 inpatient culture file or step 03 prior culture file. Each culture can have multiple test rows. |
 | `prior_hospitalizations.parquet` | Candidate prior stays per index `hospitalization_id`, with `prior_hospitalization_id`, prior admission and discharge, hospital length of stay, and observed ICU duration. |
 | `prior_adt.parquet`, `prior_hospital_diagnosis.parquet` | Source rows for candidate prior hospitalizations, keyed by `prior_hospitalization_id`. |
 | `prior_culture_links.parquet`, `prior_medication_admin_*_antibiotic_links.parquet` | Prior culture collections and mapped antibiotic MAR actions per index hospitalization. Includes events linked directly by patient when a source patient ID is available. |

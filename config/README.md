@@ -12,7 +12,7 @@
    - `output_directory` — where clifpy writes logs and validation results (e.g. `"./output"`).
      The ICU cohort builder writes its local outputs under the `intermediate_phi` subfolder.
    - `icu_gap_minutes` — optional max gap for joining consecutive ICU ADT segments, in minutes.
-     Defaults to 0. See the [cohort rules](../code/README.md#build-the-icu-cohort).
+     Defaults to 0. See the [cohort rules](../code/README.md#build-the-inpatient-cohort).
    - `additional_antibiotic_categories` and `additional_antibiotic_names` — optional lists of
      site-reviewed `med_category` and exact raw `med_name` values, respectively. The event linker
      matches them case-insensitively after trimming whitespace. These lists extend the

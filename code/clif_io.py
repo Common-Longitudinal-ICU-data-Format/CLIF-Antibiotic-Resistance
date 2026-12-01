@@ -10,6 +10,7 @@ import pandas as pd
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 ENCOUNTER = "hospitalization_id"
+INPATIENT_POPULATION = "all_inpatients"
 STAY_KEY = [ENCOUNTER, "icu_stay_number"]
 LOCATION_FIELDS = ["hospital_id", "location_category", "location_name"]
 

@@ -1,10 +1,10 @@
-"""Load ICU stay keys and link timestamped CLIF source rows."""
+"""Load cohort keys and link timestamped CLIF source rows."""
 
 import json
 
 import pandas as pd
 
-from clif_io import ENCOUNTER, PROJECT_ROOT, STAY_KEY, normalize_id, read_table, utc_timestamps
+from clif_io import ENCOUNTER, INPATIENT_POPULATION, PROJECT_ROOT, STAY_KEY, normalize_id, read_table, utc_timestamps
 
 
 CULTURE = "microbiology_culture"
@@ -61,13 +61,25 @@ def with_administration_status(events, table):
     return selected
 
 
-def link_events(events, stays, time_column):
+def prepare_event_times(events, time_column):
     raw_time = events[time_column]
     events = events.assign(event_dttm=pd.to_datetime(raw_time, utc=True, format="mixed", errors="coerce"))
     status = pd.Series("recorded", index=events.index, dtype="string")
     status.loc[events["event_dttm"].isna()] = "invalid"
     status.loc[raw_time.isna() | raw_time.astype("string").str.strip().eq("").fillna(False)] = "missing"
     events["event_time_status"] = status
+    return events
+
+
+def link_inpatient_events(events, hospitalizations, time_column):
+    events = prepare_event_times(events, time_column)
+    anchors = hospitalizations[[ENCOUNTER, "admission_dttm", "discharge_dttm"]]
+    links = events.merge(anchors, on=ENCOUNTER, how="inner", validate="m:1")
+    links["hours_from_hospital_admission"] = (links["event_dttm"] - links["admission_dttm"]).dt.total_seconds() / 3600
+    return links
+
+
+def link_prepared_icu_events(events, stays):
     links = events.merge(stays, on=ENCOUNTER, how="inner")
 
     event_time = links["event_dttm"]
@@ -80,6 +92,17 @@ def link_events(events, stays, time_column):
     phase.loc[event_time.isna()] = "event_time_unknown"
     links["icu_phase"] = phase
     return links.sort_values([*STAY_KEY, "event_dttm", "source_row_number"], kind="stable").reset_index(drop=True)
+
+
+def read_inpatient_encounters(directory):
+    manifest = directory / "run_info.json"
+    if not manifest.is_file() or json.loads(manifest.read_text()).get("population") != INPATIENT_POPULATION:
+        raise ValueError("Use an all-inpatient cohort bundle. Rerun step 01 to create it.")
+    hospitalizations = pd.read_parquet(directory / "hospitalizations.parquet")
+    hospitalizations[ENCOUNTER] = normalize_id(hospitalizations[ENCOUNTER])
+    if hospitalizations[ENCOUNTER].isna().any() or hospitalizations[ENCOUNTER].duplicated().any():
+        raise ValueError("Inpatient cohort must have a complete and unique hospitalization_id.")
+    return hospitalizations
 
 
 def read_stays(directory):

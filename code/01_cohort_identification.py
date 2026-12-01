@@ -1,4 +1,4 @@
-"""Build the all-ICU cohort and its full hospitalization ADT timeline."""
+"""Build the inpatient cohort, its ADT timeline, and observed ICU stays."""
 
 import argparse
 import json
@@ -8,6 +8,7 @@ import pandas as pd
 
 from clif_io import (
     ENCOUNTER,
+    INPATIENT_POPULATION,
     LOCATION_FIELDS,
     PROJECT_ROOT,
     STAY_KEY,
@@ -27,12 +28,11 @@ def build_cohort(adt, hospitalization, gap_tolerance):
         frame[ENCOUNTER] = normalize_id(frame[ENCOUNTER])
 
     adt["location_category"] = adt["location_category"].astype("string").str.strip().str.lower()
-    icu_rows = adt["location_category"].eq("icu").fillna(False)
-    if adt.loc[icu_rows, ENCOUNTER].isna().any():
-        raise ValueError("ICU ADT rows must have a hospitalization_id.")
-
-    eligible_ids = adt.loc[icu_rows, ENCOUNTER].unique()
-    adt = adt.loc[adt[ENCOUNTER].isin(eligible_ids)].copy()
+    if hospitalization[ENCOUNTER].isna().any():
+        raise ValueError("Inpatient hospitalization rows must have a hospitalization_id.")
+    matched_adt = adt[ENCOUNTER].isin(hospitalization[ENCOUNTER])
+    n_unmatched_adt = int((~matched_adt).sum())
+    adt = adt.loc[matched_adt].copy()
     for column in ("hospital_id", "location_name"):
         if column not in adt:
             adt[column] = pd.NA
@@ -87,18 +87,26 @@ def build_cohort(adt, hospitalization, gap_tolerance):
     if "hospitalization_joined_id" in hospitalization:
         fields.append("hospitalization_joined_id")
         hospitalization["hospitalization_joined_id"] = hospitalization["hospitalization_joined_id"].astype("string")
-    hospitalization = hospitalization.loc[hospitalization[ENCOUNTER].isin(eligible_ids), fields].copy()
-    hospitalization["patient_id"] = hospitalization["patient_id"].astype("string")
+    hospitalization = hospitalization[fields].copy()
+    hospitalization["patient_id"] = normalize_id(hospitalization["patient_id"])
     for column in ("admission_dttm", "discharge_dttm"):
         hospitalization[column] = utc_timestamps(hospitalization, column)
     hospitalization = hospitalization.drop_duplicates()
     if hospitalization[ENCOUNTER].duplicated().any():
         raise ValueError("Eligible hospitalization IDs must have at most one distinct hospitalization record.")
-    hospitalization["has_hospitalization_record"] = True
-    encounters = counts.reset_index().merge(hospitalization, on=ENCOUNTER, how="left", validate="1:1")
-    encounters["has_hospitalization_record"] = encounters["has_hospitalization_record"].eq(True)
+    encounters = hospitalization.merge(counts.reset_index(), on=ENCOUNTER, how="left", validate="1:1")
+    encounters[counts.columns] = encounters[counts.columns].fillna(0).astype("int64")
+    encounters["has_adt_record"] = encounters["n_adt_segments"].gt(0)
     stays = stays.reset_index().merge(encounters[[ENCOUNTER, "patient_id"]], on=ENCOUNTER, validate="m:1")
-    return {"icu_stays": stays, "hospitalizations": encounters, "adt_timeline": adt}
+    outputs = {"icu_stays": stays, "hospitalizations": encounters, "adt_timeline": adt}
+    metadata = {
+        "population": INPATIENT_POPULATION,
+        "n_inpatient_hospitalizations": len(encounters),
+        "n_hospitalizations_without_adt": int((~encounters["has_adt_record"]).sum()),
+        "n_adt_rows_without_matching_hospitalization": n_unmatched_adt,
+        "n_icu_stays": len(stays),
+    }
+    return outputs, metadata
 
 
 def main():
@@ -113,10 +121,10 @@ def main():
     directory = PROJECT_ROOT / config["data_directory"]
     adt = read_table(directory, "adt", config["filetype"])
     hospitalization = read_table(directory, "hospitalization", config["filetype"])
-    outputs = build_cohort(adt, hospitalization, gap_tolerance)
+    outputs, metadata = build_cohort(adt, hospitalization, gap_tolerance)
     output_dir = PROJECT_ROOT / config["output_directory"] / "intermediate_phi"
-    run_dir = write_output_bundle(output_dir, "icu_cohort", outputs)
-    print(f"Wrote {len(outputs['icu_stays'])} ICU stays across {len(outputs['hospitalizations'])} hospitalizations.")
+    run_dir = write_output_bundle(output_dir, "inpatient_cohort", outputs, metadata)
+    print(f"Wrote {len(outputs['hospitalizations'])} inpatient hospitalizations and {len(outputs['icu_stays'])} ICU stays.")
     print(f"Local outputs: {run_dir}")
 
 
