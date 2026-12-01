@@ -3,5 +3,6 @@
     "data_directory": "./clif_demo",
     "filetype": "parquet",
     "timezone": "US/Eastern",
-    "output_directory": "./output"
+    "output_directory": "./output",
+    "icu_gap_minutes": 0
 }

@@ -1,8 +1,8 @@
 # CLIF Antibiotic Resistance
 
-This project uses the Common Longitudinal ICU data Format (CLIF) to evaluate an antibiotic resistance model under development by NIH collaborators. The first study will identify an NIH model version that participating sites can run with their available CLIF data and evaluate it in a cohort with measurable susceptibility outcomes. The NIH hospital-onset sepsis study informs the starting point. The pilot will determine which cohort, prediction time, and outcomes are feasible.
+This project uses the Common Longitudinal ICU data Format (CLIF) to evaluate an antibiotic resistance model under development by NIH collaborators. The base cohort includes every ICU stay in the available CLIF data, including repeat stays within a hospitalization and later hospitalizations. The pilot will identify an NIH model version that participating sites can run and determine which observations have measurable susceptibility outcomes.
 
-Prediction at ICU admission is the broader goal. It is a candidate for the first study if the selected model, available inputs, and outcome support that use.
+ICU entry anchors the cohort. The prediction time will depend on the NIH model version and when its required inputs are available. Cultures and antibiotic administrations before ICU entry can be linked to the cohort for later analysis.
 
 ## Study documents
 
@@ -13,6 +13,6 @@ Prediction at ICU admission is the broader goal. It is a candidate for the first
 
 Start with CLIF 2.1 as the reference schema and record the version and vocabulary snapshot implemented at each site. The core feasibility tables are `hospitalization`, `patient`, `adt`, `microbiology_culture`, and `microbiology_susceptibility`. The [crosswalk](docs/nih-clif-crosswalk.md) lists candidate mappings. The selected model version determines which fields are required. [CLIF 2.1 data dictionary](https://clif-icu.com/data-dictionary/data-dictionary-2.1.0)
 
-The initial site deliverable is reviewed aggregate cohort and data quality counts. It covers microbiology linkage, availability of interpretable susceptibility results, and coverage of required predictors and historical feeds. The included [template demo](clif_demo/README.md) can support setup checks. A site extract or synthetic fixtures with culture and susceptibility data are needed for microbiology checks.
+The [cohort builder](code/README.md#build-the-icu-cohort) runs on `adt` and `hospitalization` and produces ICU stays, hospitalization summaries, and ADT timelines. It can run on the included [synthetic demo](clif_demo/README.md). A site extract or synthetic fixtures with culture and susceptibility data are needed for the later microbiology checks.
 
-The [configuration guide](config/README.md) describes local settings. The study is at the draft protocol stage and project-specific cohort and scoring scripts are pending. Keep patient-level records and predictions in the site's approved environment. See the [output guide](output/README.md) for reviewed aggregate submissions.
+The [configuration guide](config/README.md) describes local settings. The scoring workflow depends on the NIH model handoff. Keep patient-level records and predictions in the site's approved environment. See the [output guide](output/README.md) for reviewed aggregate submissions.

@@ -10,6 +10,9 @@
    - `filetype` — `"csv"` or `"parquet"`.
    - `timezone` — your data's timezone, e.g. `"US/Eastern"` (required by clifpy).
    - `output_directory` — where clifpy writes logs and validation results (e.g. `"./output"`).
+     The ICU cohort builder writes its local outputs under the `intermediate_phi` subfolder.
+   - `icu_gap_minutes` — optional max gap for joining consecutive ICU ADT segments, in minutes.
+     Defaults to 0. See the [cohort rules](../code/README.md#build-the-icu-cohort).
 
 This file uses the **clifpy config schema**, so the Python templates can read it directly with
 `ClifOrchestrator(config_path="config/config.json")`, and the R templates read the same fields via
