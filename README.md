@@ -17,4 +17,6 @@ The [cohort builder](code/README.md#build-the-inpatient-cohort) runs on `hospita
 
 The [NIH variable linker](code/README.md#link-the-mapped-nih-variables) adds inpatient demographics, encounter and ADT context, source rows for therapies and diagnoses, susceptibility results, and observed 12-month history.
 
+The [ASE step](code/README.md#flag-presumed-infection-and-ase) applies the Culture Practices surveillance phenotype to the full inpatient roster. The flags can be joined by `hospitalization_id` for retrospective subgroup analyses.
+
 The [configuration guide](config/README.md) describes local settings. The scoring workflow depends on the NIH model handoff. Keep patient-level records and predictions in the site's approved environment. See the [output guide](output/README.md) for reviewed aggregate submissions.

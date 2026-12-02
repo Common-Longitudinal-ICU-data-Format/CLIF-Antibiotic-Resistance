@@ -129,6 +129,45 @@ sepsis onset and shock, Elixhauser, eSOFA, and the exact resistance-history flag
 discharge fields and encounter-level billing diagnoses are retrospective context. Before modeling,
 apply the selected score time and validate when predictors and results were available.
 
+### Flag presumed infection and ASE
+
+Install the updated `requirements.txt` to get DuckDB and run step 04 with the inpatient step 01
+bundle and the same full CLIF extract. Step 04 can run independently of steps 02 and 03.
+
+```sh
+python code/04_flag_ase.py --cohort-dir /path/to/inpatient_cohort_run
+```
+
+The implementation uses the
+[Culture Practices ASE definition](https://github.com/petergraffy/CLIF-culture-practices/blob/c4bc74707c866171e8bdf3f634121fcaf7d35d02/docs/ase_analysis.md)
+and its vendored [clifpy queries](ase/sql), with the original [license](ase/LICENSE.txt) and
+[upstream revision](ase/upstream.json). This is a retrospective, full-hospitalization
+surveillance classification across care settings.
+
+- **Presumed infection** requires a blood culture of any result plus a new qualifying IV/IM
+  antimicrobial course within two UTC calendar days on either side of collection. The source's
+  qualifying-day, antimicrobial switching, gap, and early-discharge censoring rules apply.
+- **Primary ASE** requires presumed infection and qualifying acute organ dysfunction around
+  the same blood culture. The source criteria use new qualifying vasopressors or invasive
+  ventilation, creatinine, bilirubin, or platelets. A separate sensitivity flag includes lactate.
+- **Cohort membership** comes from step 01. Each inpatient has an output row, including
+  non-ICU encounters. The adult phenotype requires age at least 18 and valid hospital admission
+  and discharge times. Other encounters retain null flags and a status explaining why.
+
+Presumed infection uses full CLIF `hospitalization`, `patient`, `microbiology_culture`, and
+`medication_admin_intermittent` inputs, including the CLIF qualifying `med_group` and
+`mar_action_group`. ASE additionally uses `adt`, `labs`, `medication_admin_continuous`,
+`respiratory_support`, and `hospital_diagnosis`. Missing tables or columns and unverified
+component activity are reported in the manifest. When presumed infection is evaluable and
+present, missing organ dysfunction coverage leaves ASE unknown.
+
+The output is `<output_directory>/intermediate_phi/inpatient_ase_<run>/hospitalization_ase_flags.parquet`.
+It contains `hospitalization_id`, nullable `presumed_infection`, `ase_without_lactate` (primary),
+`ase_with_lactate` (sensitivity), `ase_group`, and `ase_classification_status`.
+`run_info.json` records the source revision, coverage and row counts. Join the flags to the
+inpatient NIH context using `hospitalization_id`. Keep these full-hospitalization classifications
+for subgroup and feasibility analyses where future events are allowed.
+
 ### Template examples
 
 This is where your project's scripts live. The repository ships starter scripts under
